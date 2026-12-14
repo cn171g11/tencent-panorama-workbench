@@ -48,7 +48,7 @@ BROTLI_STATIC_FILES = (
 )
 BROTLI_HELPER = Path(__file__).with_name("brotli_asset_codec.cjs")
 MANIFEST_PREFIX = "window.PANO_ASSET_MANIFEST="
-REDIRECT = b'''<!doctype html>
+REDIRECT_TEXT = '''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="3;url=city-viewer/">
@@ -65,6 +65,7 @@ REDIRECT = b'''<!doctype html>
 }());
 </script></body></html>
 '''
+REDIRECT = REDIRECT_TEXT.encode("utf-8")
 
 
 class BuildError(ValueError):
