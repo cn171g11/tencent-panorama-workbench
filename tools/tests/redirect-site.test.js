@@ -7,7 +7,7 @@ const { test } = require('node:test');
 const tools = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(tools, 'templates/legacy-redirect.html'), 'utf8');
 const publisher = fs.readFileSync(path.join(tools, 'build_gzip_site.py'), 'utf8');
-const rootHtml = publisher.match(/REDIRECT = b'''([\s\S]*?)'''/)[1];
+const rootHtml = publisher.match(/REDIRECT_TEXT = '''([\s\S]*?)'''/)[1];
 const newBase = 'https://cn171g11.github.io/tencent-panorama-workbench/';
 
 function execute(page, url, delayed) {
