@@ -45,6 +45,7 @@ const win = {
   },
   PANO_COUNT: { '500000': 2, hidden_500000: 1, hidden_game: 1 },
   addEventListener() {},
+  setTimeout, clearTimeout,
 };
 win.PanoAssets = { async loadScript(name) {
   calls.push(name);
