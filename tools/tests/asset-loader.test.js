@@ -173,20 +173,29 @@ test('gzip bytes and both SHA-256 values are verified without rewriting numeric 
   assert.equal(row[3], '高精度路');
   assert.equal(row[5], 123.45678901234567);
   assert.equal(h.scripts[0].async, true);
-  assert.deepEqual(h.fetchCalls[0].init, { mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-cache' });
+  const fetchInit = { ...h.fetchCalls[0].init };
+  delete fetchInit.signal;
+  assert.deepEqual(fetchInit, { mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-cache' });
+  assert.ok(!h.fetchCalls[0].init.signal || typeof h.fetchCalls[0].init.signal.aborted === 'boolean', 'AbortSignal is attached for cancellation');
   assert.equal(h.fetchCalls[0].url, new URL('data_test.js.gz', PAGE).href);
   h.assertClean();
 });
 
-test('browser IIFE exposes exactly window.PanoAssets.loadScript returning a Promise', async () => {
+test('browser IIFE exposes window.PanoAssets loadScript plus progress subscription and cancellation', async () => {
   const h = harness();
   Object.assign(h.window, h.environment);
   vm.runInContext(readFileSync(require.resolve('../../city-viewer/asset-loader.js'), 'utf8'), h.context);
-  assert.deepEqual(Object.keys(h.window.PanoAssets), ['loadScript']);
+  assert.deepEqual(Object.keys(h.window.PanoAssets).sort(), ['cancelAll', 'loadScript', 'subscribe']);
+  const events = [];
+  const unsubscribe = h.window.PanoAssets.subscribe(event => events.push(event));
+  assert.equal(typeof unsubscribe, 'function');
   const promise = h.window.PanoAssets.loadScript('data_test.js');
   assert.equal(typeof promise.then, 'function');
   await promise;
+  unsubscribe();
   assert.equal(h.window.PANO_CITY.test[0][0], SID);
+  assert.ok(events.some(event => event.type === 'download' && event.name === 'data_test.js' && event.loaded > 0));
+  assert.equal(events.at(-1).type, 'done');
   h.assertClean();
 });
 
@@ -899,5 +908,88 @@ test('raw-script HTTP/CSP error clears inflight and retries without a completed-
   await h.loader.loadScript('data_test.js');
   assert.equal(attempts, 2);
   assert.equal(h.window.PANO_CITY.test[0][0], SID);
+  h.assertClean();
+});
+
+test('progress listeners observe queued/start/download/done events with exact byte totals', async () => {
+  const data = fixture();
+  const h = harness();
+  const events = [];
+  const unsubscribe = h.loader.subscribe(event => events.push(event));
+  await h.loader.loadScript('data_test.js');
+  unsubscribe();
+  await h.loader.loadScript('data_test.js');
+  assert.deepEqual(events.map(event => event.type), ['queued', 'start', 'download', 'done']);
+  assert.equal(events[0].name, 'data_test.js');
+  assert.equal(events[2].loaded, data.gzip.length);
+  assert.equal(events[2].total, data.gzip.length);
+  assert.equal(events[1].total, data.gzip.length);
+  assert.equal(events[1].bytes, data.raw.length);
+  h.assertClean();
+});
+
+test('progress listener failures are isolated and unsubscribe stops delivery', async () => {
+  const h = harness();
+  const seen = [];
+  h.loader.subscribe(() => { throw new Error('listener exploded'); });
+  const unsubscribe = h.loader.subscribe(event => seen.push(event.type));
+  await h.loader.loadScript('data_test.js');
+  assert.deepEqual(seen, ['queued', 'start', 'download', 'done']);
+  unsubscribe();
+  unsubscribe();
+  await h.loader.loadScript('data_test.js');
+  assert.deepEqual(seen, ['queued', 'start', 'download', 'done']);
+  assert.throws(() => h.loader.subscribe('not a function'), /函数/);
+  h.assertClean();
+});
+
+test('cancelAll aborts active downloads and queued requests with AbortError, then allows retry', async () => {
+  const names = ['data_a.js', 'data_b.js', 'data_c.js'];
+  const files = Object.fromEntries(names.map(name => [name,
+    fixture(`window.order=window.order||[];window.order.push('${name}');`)]));
+  let hold = true;
+  const h = harness({ files, fetch: (url, init) => {
+    const name = new URL(url).pathname.split('/').pop().slice(0, -3);
+    if (!hold) return Promise.resolve(new Response(files[name].gzip));
+    return new Promise((resolve, reject) => {
+      if (init.signal) init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    });
+  } });
+  const events = [];
+  h.loader.subscribe(event => events.push(event));
+  const promises = names.map(name => h.loader.loadScript(name));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(events.filter(event => event.type === 'start').length, 2, 'Two active downloads before cancellation');
+  h.loader.cancelAll('测试取消');
+  const results = await Promise.allSettled(promises);
+  for (const result of results) {
+    assert.equal(result.status, 'rejected');
+    assert.equal(result.reason.name, 'AbortError');
+    assert.equal(result.reason.cancelled, true);
+    assert.match(result.reason.message, /测试取消|已取消加载/);
+  }
+  assert.equal(events.filter(event => event.type === 'error').length, 3);
+  assert.equal(events.some(event => event.type === 'done'), false);
+  assert.equal(h.window.PANO_CITY, undefined);
+  h.assertClean();
+  hold = false;
+  await h.loader.loadScript('data_a.js');
+  assert.deepEqual(Array.from(h.window.order), ['data_a.js']);
+  h.assertClean();
+});
+
+test('cancellation during script execution still revokes Blob URLs and removes scripts/listeners', async () => {
+  const gate = defer();
+  const entered = defer();
+  const h = harness({ execute: async (script, run) => { entered.resolve(); await gate.promise; run(); } });
+  const events = [];
+  h.loader.subscribe(event => events.push(event));
+  const loading = h.loader.loadScript('data_test.js');
+  await entered.promise;
+  assert.equal(h.scripts.length, 1, 'Script is inserted before cancellation');
+  h.loader.cancelAll();
+  gate.resolve();
+  await assert.rejects(loading, error => error.cancelled === true && error.name === 'AbortError');
+  assert.ok(events.some(event => event.type === 'error'));
   h.assertClean();
 });

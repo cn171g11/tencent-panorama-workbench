@@ -29,6 +29,10 @@
   var baseURL;
   var baseError;
   var own = Object.prototype.hasOwnProperty;
+  var listeners = [];
+  var activeItems = new Map();
+  var AbortControllerClass = env.AbortController ||
+    (typeof AbortController === 'function' ? AbortController : null);
 
   // Capture currentScript now, not after an asynchronous request has cleared it.
   try {
@@ -44,6 +48,29 @@
     var error = new Error('资源 ' + name + '：' + detail);
     if (cause !== undefined) error.cause = cause;
     return error;
+  }
+
+  function cancelError(message) {
+    var error = new Error(message || '已取消加载');
+    error.name = 'AbortError';
+    error.cancelled = true;
+    return error;
+  }
+
+  function isCancel(error) {
+    return !!error && (error.cancelled === true || error.name === 'AbortError');
+  }
+
+  function isCancelled(item) {
+    return !!(item && item.cancelled);
+  }
+
+  // Progress listeners only observe; their exceptions must never affect loading.
+  function emitProgress(event) {
+    if (!listeners.length) return;
+    for (var index = 0; index < listeners.length; index += 1) {
+      try { listeners[index](event); } catch (error) { /* Ignore listener failures. */ }
+    }
   }
 
   function requireScriptDOM(name) {
@@ -99,7 +126,7 @@
     }
     // Snapshot only validated metadata: queued requests cannot change to raw fallback.
     return { name: name, url: url.href, bytes: entry.bytes, compressedBytes: entry.compressedBytes,
-      codec: isGzip ? 'gzip' : 'brotli', sha256: entry.sha256.toLowerCase(),
+      total: entry.compressedBytes, codec: isGzip ? 'gzip' : 'brotli', sha256: entry.sha256.toLowerCase(),
       compressedSha256: compressedHash.toLowerCase() };
   }
 
@@ -123,24 +150,31 @@
     }
   }
 
-  async function readResponse(response, spec) {
+  async function readResponse(response, spec, item) {
     if (!response.body || typeof response.body.getReader !== 'function') {
       throw fail(spec.name, '当前浏览器/WebView 不支持有界流式下载，请更新浏览器/WebView。');
     }
     var reader = response.body.getReader();
     var chunks = [];
     var total = 0;
+    var reported = 0;
     var maximum = Math.max(spec.bytes, spec.compressedBytes);
     try {
       while (true) {
         var chunk = await reader.read();
+        if (isCancelled(item)) throw item.cancelled;
         if (chunk.done) break;
         if (!isBytes(chunk.value) || chunk.value.byteLength > maximum - total) {
           throw fail(spec.name, '响应的原始大小或压缩大小超出清单，文件可能损坏。');
         }
         total += chunk.value.byteLength;
+        if (total - reported >= 65536) {
+          reported = total;
+          emitProgress({ type: 'download', name: spec.name, loaded: total, total: spec.total || 0 });
+        }
         chunks.push(chunk.value);
       }
+      emitProgress({ type: 'download', name: spec.name, loaded: total, total: spec.total || 0 });
       var bytes = new Uint8Array(total);
       var offset = 0;
       chunks.forEach(function (chunk) { bytes.set(chunk, offset); offset += chunk.byteLength; });
@@ -148,6 +182,7 @@
       return bytes;
     } catch (error) {
       try { await reader.cancel(); } catch (cancelError) { /* Keep original failure. */ }
+      if (isCancelled(item)) throw item.cancelled;
       throw error;
     } finally {
       chunks.length = 0;
@@ -268,8 +303,18 @@
     });
   }
 
-  async function load(spec) {
-    if (spec.rawURL) return executeScript(spec.name, spec.rawURL, false);
+  async function load(spec, item) {
+    if (isCancelled(item)) throw item.cancelled;
+    if (spec.rawURL) {
+      try {
+        await executeScript(spec.name, spec.rawURL, false);
+      } catch (error) {
+        if (isCancelled(item)) throw item.cancelled;
+        throw error;
+      }
+      if (isCancelled(item)) throw item.cancelled;
+      return;
+    }
     if (typeof env.fetch !== 'function') {
       throw fail(spec.name, '当前浏览器/WebView 不支持 fetch，请更新浏览器/WebView。');
     }
@@ -284,15 +329,26 @@
     var received;
     try {
       // Revalidate stable filenames so a fresh manifest cannot use a stale cached payload.
-      response = await env.fetch.call(win, spec.url, { mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-cache' });
+      var init = { mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-cache' };
+      if (item && item.signal) init.signal = item.signal;
+      response = await env.fetch.call(win, spec.url, init);
+      if (isCancelled(item)) {
+        if (response && response.body && typeof response.body.cancel === 'function') {
+          try { await response.body.cancel(); } catch (cancelBodyError) { /* Already cancelled. */ }
+        }
+        throw item.cancelled;
+      }
       if (!response || !response.ok || response.type === 'opaque') {
         throw fail(spec.name, '压缩资源请求失败（HTTP ' + (response && response.status) + '）。');
       }
       if (response.url && response.url !== spec.url) {
         throw fail(spec.name, '压缩资源响应不是同源 URL 或不是对应的压缩文件。');
       }
-      received = await readResponse(response, spec);
+      received = await readResponse(response, spec, item);
+      if (isCancelled(item)) throw item.cancelled;
     } catch (error) {
+      if (isCancelled(item)) throw item.cancelled;
+      if (isCancel(error)) throw error;
       if (error && /^资源 /.test(error.message)) throw error;
       throw fail(spec.name, '无法下载压缩资源，请检查网络后重试。', error);
     }
@@ -323,7 +379,9 @@
       raw = received;
       if (raw.byteLength !== spec.bytes) throw fail(spec.name, '原始大小与清单不一致（响应可能已被 HTTP 解压或已损坏）。');
     }
+    if (isCancelled(item)) throw item.cancelled;
     if (!rawHashChecked) await checkHash(raw, spec.sha256, spec.name, '原始文件');
+    if (isCancelled(item)) throw item.cancelled;
     received = null;
     // Keep exact source bytes, including numeric literals and string IDs. No
     // JSON parse/stringify, coordinate rounding, TextDecoder, eval or new Function.
@@ -334,10 +392,15 @@
       } catch (error) {
         throw fail(spec.name, '无法创建 Blob 数据脚本，请更新浏览器/WebView 并检查 CSP。', error);
       }
+      if (isCancelled(item)) throw item.cancelled;
       await executeScript(spec.name, objectURL, true);
+    } catch (error) {
+      if (isCancelled(item)) throw item.cancelled;
+      throw error;
     } finally {
       if (objectURL) URLClass.revokeObjectURL(objectURL);
     }
+    if (isCancelled(item)) throw item.cancelled;
   }
 
   function drain() {
@@ -349,14 +412,24 @@
   }
 
   function start(item) {
+    activeItems.set(item.name, item);
+    emitProgress({ type: 'start', name: item.name, total: item.spec.total || 0, bytes: item.spec.bytes || 0 });
     function finish(error) {
+      if (activeItems.get(item.name) === item) activeItems.delete(item.name);
       inflight.delete(item.name);
       active -= 1;
       drain();
-      if (error) item.reject(error); else item.resolve();
+      if (error) {
+        emitProgress({ type: 'error', name: item.name, error: error });
+        item.reject(error);
+      } else {
+        emitProgress({ type: 'done', name: item.name });
+        item.resolve();
+      }
     }
-    Promise.resolve().then(function () { return load(item.spec); }).then(function () {
-      finish();
+    if (isCancelled(item)) { finish(item.cancelled); return; }
+    Promise.resolve().then(function () { return load(item.spec, item); }).then(function () {
+      finish(isCancelled(item) ? item.cancelled : undefined);
     }, function (error) { finish(error); });
   }
 
@@ -364,13 +437,49 @@
     if (inflight.has(rawFileName)) return inflight.get(rawFileName);
     var spec;
     try { spec = prepare(rawFileName); } catch (error) { return Promise.reject(error); }
+    var controller = AbortControllerClass ? new AbortControllerClass() : null;
+    var item = { name: rawFileName, spec: spec, controller: controller,
+      signal: controller ? controller.signal : null, cancelled: null, resolve: null, reject: null };
     var promise = new Promise(function (resolve, reject) {
-      queue.push({ name: rawFileName, spec: spec, resolve: resolve, reject: reject });
+      item.resolve = resolve;
+      item.reject = reject;
+      queue.push(item);
     });
     inflight.set(rawFileName, promise);
+    emitProgress({ type: 'queued', name: rawFileName, total: spec.total || 0, bytes: spec.bytes || 0 });
     drain();
     return promise;
   }
 
-  return { loadScript: loadScript };
+  function subscribe(listener) {
+    if (typeof listener !== 'function') throw new TypeError('进度监听器必须是函数。');
+    listeners.push(listener);
+    var subscribed = true;
+    return function unsubscribe() {
+      if (!subscribed) return;
+      subscribed = false;
+      var index = listeners.indexOf(listener);
+      if (index !== -1) listeners.splice(index, 1);
+    };
+  }
+
+  function cancelAll(message) {
+    var error = cancelError(message);
+    var pending = queue.splice(0, queue.length);
+    pending.forEach(function (item) {
+      inflight.delete(item.name);
+      emitProgress({ type: 'error', name: item.name, error: error });
+      item.reject(error);
+    });
+    activeItems.forEach(function (item) {
+      if (item.cancelled) return;
+      item.cancelled = error;
+      if (item.controller) {
+        try { item.controller.abort(); } catch (abortError) { /* Rejection still follows. */ }
+      }
+    });
+    return pending.length;
+  }
+
+  return { loadScript: loadScript, subscribe: subscribe, cancelAll: cancelAll };
 }));

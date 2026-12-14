@@ -648,3 +648,115 @@ test('post-confirmation city data and search index failures remain retryable', a
   failure = ''; await h.api.runGlobalSearch(ID_A); assert.equal(h.api.state.results[0][0], ID_A);
   assert.equal(h.calls.filter(name => name === 'pano_search_index.js').length, 2);
 });
+
+test('data loading shows the visual progress card with shards, bytes and verified entries', async () => {
+  const pending = {};
+  const h = fixture({
+    configure(window) {
+      window.PANO_ASSET_MANIFEST = { version: 2, codec: 'brotli', files: {
+        'grid_all.js': { url: 'grid_all.js.br', bytes: 4000000, compressedBytes: 1048576, sha256: 'a'.repeat(64), compressedSha256: 'b'.repeat(64) },
+        'data_500000.js': { url: 'data_500000.js.br', bytes: 20000000, compressedBytes: 2202009, sha256: 'c'.repeat(64), compressedSha256: 'd'.repeat(64) },
+        'hidden_pano.js': { url: 'hidden_pano.js.br', bytes: 30000000, compressedBytes: 3145728, sha256: 'e'.repeat(64), compressedSha256: 'f'.repeat(64) }
+      } };
+    },
+    load(name, { installAsset }) {
+      if (name === 'grid_all.js') { installAsset(name); return Promise.resolve(); }
+      return new Promise(resolve => { pending[name] = () => { installAsset(name); resolve(); }; });
+    }
+  });
+  h.select('全国'); await h.api.startSelectedView();
+  const listeners = [];
+  h.loader.subscribe = listener => { listeners.push(listener); return () => {}; };
+  const load = h.api.loadKeys(['500000', 'hidden_500000'], '', () => {});
+  await flush();
+  assert.equal(h.elements.loadingData.style.display, 'block');
+  assert.equal(h.elements.ldTitle.textContent, '全国 · 街景');
+  assert.match(h.elements.ldDetail.textContent, /分片 0 \/ 2/);
+  assert.match(h.elements.ldDetail.textContent, /下载 0\.00 MB \/ 5\.10 MB/);
+  assert.match(h.elements.ldDetail.textContent, /已校验 0 \/ 3 条街景/);
+  assert.equal(h.elements.ldPct.textContent, '0%');
+  for (const listener of listeners) listener({ type: 'start', name: 'data_500000.js', total: 2202009 });
+  for (const listener of listeners) listener({ type: 'download', name: 'data_500000.js', loaded: 1101004, total: 2202009 });
+  assert.equal(h.elements.ldPct.textContent, '21%', 'Progress is weighted by compressed bytes');
+  assert.match(h.elements.ldDetail.textContent, /分片 1 \/ 2/);
+  assert.match(h.elements.ldDetail.textContent, /下载 1\.05 MB \/ 5\.10 MB/);
+  assert.equal(h.elements.ldFill.style.width, '20.6%');
+  pending['data_500000.js']();
+  await flush();
+  assert.equal(h.elements.loadingData.style.display, 'block', 'Second shard keeps the card visible');
+  assert.match(h.elements.ldDetail.textContent, /已校验 2 \/ 3 条街景/);
+  assert.match(h.elements.ldDetail.textContent, /下载 2\.10 MB \/ 5\.10 MB/);
+  pending['hidden_pano.js']();
+  await load;
+  assert.equal(h.elements.loadingData.style.display, 'none');
+  assert.equal(h.api.state.mode, 'detail');
+  assert.equal(h.api.state.entries.length, 3);
+});
+
+test('grid loading shows the progress card for the chosen scope and hides it after confirmation', async () => {
+  const gate = deferred();
+  const h = fixture({
+    configure(window) {
+      window.PANO_ASSET_MANIFEST = { version: 2, codec: 'brotli', files: {
+        'grid_all.js': { url: 'grid_all.js.br', bytes: 20871907, compressedBytes: 3491099, sha256: 'a'.repeat(64), compressedSha256: 'b'.repeat(64) }
+      } };
+    },
+    load: async (name, { installAsset }) => { await gate.promise; installAsset(name); }
+  });
+  h.select('重庆市', '500000');
+  const start = h.api.startSelectedView();
+  await flush();
+  assert.equal(h.elements.loadingData.style.display, 'block');
+  assert.equal(h.elements.ldTitle.textContent, '重庆市 · 街景');
+  assert.match(h.elements.ldDetail.textContent, /概览网格/);
+  assert.match(h.elements.ldDetail.textContent, /下载 0\.00 MB \/ 3\.33 MB/);
+  gate.resolve(); await start;
+  assert.equal(h.elements.loadingData.style.display, 'none');
+  assert.equal(h.api.state.started, true);
+});
+
+test('cancel button stops a pending city load and restores the previous view', async () => {
+  const h = fixture();
+  h.select('重庆市', '500000'); await h.api.startSelectedView();
+  let rejectLoad = null;
+  h.loader.loadScript = function (name) {
+    h.calls.push(name);
+    if (name === 'data_500000.js') return new Promise((resolve, reject) => { rejectLoad = reject; });
+    h.installAsset(name); return Promise.resolve();
+  };
+  h.loader.cancelAll = function (message) {
+    const error = Object.assign(new Error(message || '已取消加载'), { name: 'AbortError', cancelled: true });
+    if (rejectLoad) { const reject = rejectLoad; rejectLoad = null; reject(error); }
+  };
+  h.elements.dispMode.value = 'points'; h.elements.dispMode.emit('change');
+  await flush();
+  assert.equal(h.elements.loadingData.style.display, 'block');
+  assert.equal(h.elements.ldTitle.textContent, '重庆市 · 街景');
+  h.elements.ldCancel.emit('click');
+  await flush();
+  assert.equal(h.elements.loadingData.style.display, 'none');
+  assert.equal(h.elements.stats.textContent, '已取消加载');
+  assert.equal(h.api.state.mode, 'city');
+  assert.equal(h.api.state.entries.length, 0);
+});
+
+test('search scanning shows candidate progress in the same card and clears it after finishing', async () => {
+  const pending = deferred();
+  let hiddenInstalled;
+  const h = fixture({ load: (name, { installAsset }) => {
+    if (name === 'hidden_pano.js') return pending.promise.then(() => { hiddenInstalled = true; installAsset(name); });
+    installAsset(name); return Promise.resolve();
+  } });
+  h.select('全国'); await h.api.startSelectedView();
+  const search = h.api.runGlobalSearch('隐藏路');
+  await flush();
+  assert.equal(h.elements.loadingData.style.display, 'block');
+  assert.match(h.elements.ldTitle.textContent, /^搜索 · 隐藏路$/);
+  assert.match(h.elements.ldDetail.textContent, /分片 1 \/ 2/);
+  assert.match(h.elements.ldDetail.textContent, /命中 0/);
+  pending.resolve(); await search; await flush();
+  assert.equal(hiddenInstalled, true);
+  assert.equal(h.elements.loadingData.style.display, 'none');
+  assert.equal(h.api.state.searchActive, true);
+  assert.equal(h.api.state.results[0][0], ID_H);
+});
