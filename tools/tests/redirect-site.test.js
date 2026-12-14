@@ -60,7 +60,7 @@ for (const [suffix, expected] of [
 }
 
 test('migration contains a visible brand, manual link and no-JS fallback', () => {
-  assert.match(html, /<h1>tencent-panorama-workbench<\/h1>/);
+  assert.match(html, /<h1>腾讯街景<\/h1>/);
   assert.match(html, /http-equiv="refresh" content="3;url=https:\/\/cn171g11.github.io\/tencent-panorama-workbench\/city-viewer\//);
   assert.match(html, /id="destination" href="https:\/\/cn171g11.github.io\/tencent-panorama-workbench\/city-viewer\//);
   assert.match(html, /noindex,follow/);
@@ -70,6 +70,6 @@ for (const route of [newBase, newBase + 'index.html', 'http://127.0.0.1:8000/'])
   test(`new root ${route} preserves query/hash`, () => {
     const result = execute(rootHtml, route + '?sid=001#point', false);
     assert.equal(result.target, new URL('city-viewer/', route).href + '?sid=001#point');
-    assert.match(rootHtml, /<title>tencent-panorama-workbench<\/title>/);
+    assert.match(rootHtml, /<title>腾讯街景<\/title>/);
   });
 }

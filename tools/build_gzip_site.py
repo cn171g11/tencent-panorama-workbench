@@ -52,9 +52,9 @@ REDIRECT = b'''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="3;url=city-viewer/">
-<title>tencent-panorama-workbench</title></head>
-<body><h1>tencent-panorama-workbench</h1>
-<a id="viewer" href="city-viewer/">Open tencent-panorama-workbench</a>
+<title>腾讯街景</title></head>
+<body><h1>腾讯街景</h1>
+<a id="viewer" href="city-viewer/">进入腾讯街景查看器</a>
 <script>
 (function () {
   var target = new URL('city-viewer/', window.location.href);
