@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>腾讯街景 · 街景数据报告</title>
+<title data-l10n="report.pageTitle">腾讯街景 · 街景数据报告</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#c9d1d9; --dim:#8b949e; --accent:#58a6ff; --gold:#ffd700; --hidden:#f778ba; }
   * { box-sizing:border-box; }
@@ -16,6 +16,8 @@
   .ver { font-size:12px; color:var(--dim); }
   .back { margin-left:auto; font-size:12.5px; border:1px solid var(--line); border-radius:7px; padding:5px 12px; }
   .back:hover { border-color:var(--accent); text-decoration:none; }
+  #langToggle { margin-left:8px; font-size:12.5px; border:1px solid var(--line); border-radius:7px; padding:5px 12px; background:transparent; color:var(--fg); cursor:pointer; }
+  #langToggle:hover { border-color:var(--accent); }
   main { max-width:1180px; margin:0 auto; padding:18px 20px 60px; }
   .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:18px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
@@ -84,15 +86,16 @@
 <body>
 <header>
   <div class="title">
-    <h1>腾讯街景 · 数据报告</h1>
-    <span class="ver" id="version">按省级 / 地级市 / 直辖市区县统计常规与隐藏点位</span>
-    <a class="back" href="#changelog" style="margin-left:12px">更新公告</a>
-    <a class="back" href="./index.html">← 返回查看器</a>
+    <h1 data-l10n="report.h1">腾讯街景 · 数据报告</h1>
+    <span class="ver" id="version" data-l10n="report.subtitle">按省级 / 地级市 / 直辖市区县统计常规与隐藏点位</span>
+    <a class="back" href="#changelog" style="margin-left:12px" data-l10n="report.changelogLink">更新公告</a>
+    <a class="back" href="./index.html" data-l10n="report.back">← 返回查看器</a>
+    <button id="langToggle" type="button" title="Switch to English">EN</button>
   </div>
 </header>
 
 <main>
-  <div class="note">
+  <div class="note" id="migrationNote" data-l10n-html="report.migrationNote">
     <b>v2.32.1 · 名称与地址迁移</b>：项目名称统一为 <code>tencent-panorama-workbench</code>。
     新站入口：<a href="https://cn171g11.github.io/tencent-panorama-workbench/">tencent-panorama-workbench</a>；本次仅修改品牌与链接，点位数据不变。
   </div>
@@ -100,31 +103,31 @@
   <div class="bars" id="bars"></div>
 
   <div class="toolbar">
-    <input type="search" id="q" placeholder="搜索省 / 市 / 区县名称，例如 安徽、芜湖、黄浦">
+    <input type="search" id="q" placeholder="搜索省 / 市 / 区县名称，例如 安徽、芜湖、黄浦" data-l10n-placeholder="report.searchPlaceholder">
     <select id="sort">
-      <option value="total">按合计点位排序</option>
-      <option value="hidden">按隐藏街景排序</option>
-      <option value="regular">按常规街景排序</option>
-      <option value="name">按名称排序</option>
+      <option value="total" data-l10n="report.sortTotal">按合计点位排序</option>
+      <option value="hidden" data-l10n="report.sortHidden">按隐藏街景排序</option>
+      <option value="regular" data-l10n="report.sortRegular">按常规街景排序</option>
+      <option value="name" data-l10n="report.sortName">按名称排序</option>
     </select>
-    <label class="chk"><input type="checkbox" id="onlyHidden"> 只看有隐藏街景的省市</label>
+    <label class="chk"><input type="checkbox" id="onlyHidden"> <span data-l10n="report.onlyHidden">只看有隐藏街景的省市</span></label>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th data-key="name">省级行政区 / 地级市 / 直辖市区县</th>
-        <th data-key="cities">下级单元</th>
-        <th data-key="regular">常规街景</th>
-        <th data-key="hidden">隐藏街景</th>
-        <th data-key="total">合计</th>
-        <th data-key="share">隐藏占比</th>
+        <th data-key="name" data-l10n="report.thRegion">省级行政区 / 地级市 / 直辖市区县</th>
+        <th data-key="cities" data-l10n="report.thUnits">下级单元</th>
+        <th data-key="regular" data-l10n="report.thRegular">常规街景</th>
+        <th data-key="hidden" data-l10n="report.thHidden">隐藏街景</th>
+        <th data-key="total" data-l10n="report.thTotal">合计</th>
+        <th data-key="share" data-l10n="report.thShare">隐藏占比</th>
       </tr>
     </thead>
-    <tbody id="rows"><tr><td colspan="6" class="muted">正在读取 data_meta.js …</td></tr></tbody>
+    <tbody id="rows"><tr><td colspan="6" class="muted" data-l10n="report.reading">正在读取 data_meta.js …</td></tr></tbody>
   </table>
 
-  <div class="note" id="note" style="margin-top:16px">
+  <div class="note" id="note" style="margin-top:16px" data-l10n-html="report.note">
     统计口径：省级总量按源集合 <code>PANO_COUNT</code> 汇总，普通省份按地级 <code>pref</code> 聚合分片。
     北京、天津、上海、重庆的区县数由其名下全部常规分片（含省级常规补充）及隐藏点的原始 GCJ-02 坐标与同版 DataV 区县面逐点计算；外环减洞、多岛面和共享边统一判定。
     边界外点保留为“未归属区县／边界外”，不做最近区县猜测；区级行替换原市级／区级混合行，不重复计入总量。报告只加载统计元数据，不读取点位数组。
@@ -132,14 +135,14 @@
 
   <section id="changelog">
     <div class="lang-head">
-      <h2>更新公告</h2>
+      <h2 data-l10n="report.changelogH2">更新公告</h2>
       <span class="muted" id="changelogCount"></span>
     </div>
     <div class="timeline" id="changelogBody"></div>
   </section>
 </main>
 
-<footer>
+<footer data-l10n-html="report.footer">
   数据来源：<code>city-viewer/data_meta.js</code>（PANO_META / PANO_COUNT）及 <code>municipality-report.js</code>（四直辖市区级派生计数）。页面不加载点位数组，只读元数据。
 </footer>
 
@@ -148,11 +151,24 @@
 <script src="municipality-report.js"></script>
 <script src="municipality-report-view.js"></script>
 <script src="changelog.js"></script>
+<script src="i18n.js"></script>
 <script>
 (function(){
   'use strict';
   var META = window.PANO_META || {};
   var COUNT = window.PANO_COUNT || {};
+  // 双语：i18n.js 提供英文翻译；它未加载时（如 VM 回归测试）原样返回中文兜底文案。
+  function t(key, zhFallback, params){
+    if(window.PanoI18n) return window.PanoI18n.t(key, zhFallback, params);
+    if(!params) return zhFallback;
+    return String(zhFallback).replace(/\{(\w+)\}/g, function(m, k){
+      return Object.prototype.hasOwnProperty.call(params, k) ? params[k] : m;
+    });
+  }
+  function place(name){ return window.PanoI18n ? window.PanoI18n.place(name) : name; }
+  function tagEn(tag){ return window.PanoI18n ? window.PanoI18n.tagEn(tag) : tag; }
+  function changelogEn(version){ return window.PanoI18n ? window.PanoI18n.changelogEn(version) : null; }
+  function isEn(){ return !!(window.PanoI18n && window.PanoI18n.lang()==='en'); }
 
   function isHiddenKey(key){ return key === 'hidden' || String(key).indexOf('hidden') === 0; }
   function fmt(n){ return Number(n || 0).toLocaleString('zh-CN'); }
@@ -180,15 +196,15 @@
 
   var municipalStatus = window.PanoMunicipalReport
     ? window.PanoMunicipalReport.apply(provinces, META, COUNT, window.PANO_MUNICIPAL_REPORT, window.PANO_ASSET_MANIFEST)
-    : { unavailable: ['直辖市区级统计模块'] };
+    : { unavailable: [t('report.municipalModule','直辖市区级统计模块')] };
   if (!window.PanoMunicipalReport) {
     ['北京市', '天津市', '上海市', '重庆市'].forEach(function(name){
       var p = provinces[name]; if (!p) return;
-      p.cities = { municipality: { code: name, name: name + '（区级统计未就绪）', regular: p.regular, hidden: p.hidden, total: p.total } };
+      p.cities = { municipality: { code: name, name: place(name) + t('report.notReadySuffix','（区级统计未就绪）'), regular: p.regular, hidden: p.hidden, total: p.total } };
     });
   }
   if (municipalStatus.unavailable.length) {
-    document.getElementById('note').textContent = '区级统计未就绪：' + municipalStatus.unavailable.join('、') + '。仍显示市级真实合计；缺失或过期统计不标成0。';
+    document.getElementById('note').textContent = t('report.districtNotReady','区级统计未就绪：'+municipalStatus.unavailable.join('、')+'。仍显示市级真实合计；缺失或过期统计不标成0。',{names:municipalStatus.unavailable.map(place).join(isEn()?', ':'、')});
   }
   var list = Object.keys(provinces).map(function(name){ return provinces[name]; });
   var totals = { regular: 0, hidden: 0, total: 0, provinces: list.length, cities: 0 };
@@ -202,13 +218,13 @@
   totals.share = totals.total ? totals.hidden / totals.total : 0;
 
   document.getElementById('cards').innerHTML = [
-    ['街景点总数', fmt(totals.total), ''],
-    ['常规街景', fmt(totals.regular), ''],
-    ['隐藏街景', fmt(totals.hidden), 'hidden'],
-    ['省级行政区', fmt(totals.provinces), ''],
-    ['下级统计单元', fmt(totals.cities), '']
+    [t('card.total','街景点总数'), fmt(totals.total), ''],
+    [t('card.regular','常规街景'), fmt(totals.regular), ''],
+    [t('card.hidden','隐藏街景'), fmt(totals.hidden), 'hidden'],
+    [t('card.provinces','省级行政区'), fmt(totals.provinces), ''],
+    [t('card.units','下级统计单元'), fmt(totals.cities), '']
   ].map(function(item){
-    return '<div class="card ' + item[2] + '"><div class="k">' + item[0] + '</div><div class="v">' + item[1] + '</div></div>';
+    return '<div class="card ' + item[2] + '"><div class="k">' + esc(item[0]) + '</div><div class="v">' + item[1] + '</div></div>';
   }).join('');
 
   document.getElementById('bars').innerHTML =
@@ -235,7 +251,7 @@
     });
 
     rows.sort(function(a, b){
-      if (state.sort === 'name') return a.name.localeCompare(b.name, 'zh-Hans-CN');
+      if (state.sort === 'name') return a.name.localeCompare(b.name, isEn() ? 'en' : 'zh-Hans-CN');
       return (b[state.sort] || 0) - (a[state.sort] || 0);
     });
 
@@ -243,8 +259,8 @@
     rows.forEach(function(p){
       var open = !!state.open[p.name] || (state.q && !match(p.name));
       html += '<tr class="prov' + (open ? ' open' : '') + '" data-name="' + esc(p.name) + '">' +
-        '<td><span class="caret">' + (open ? '▾' : '▸') + '</span> ' + esc(p.name) + '</td>' +
-        '<td>' + p.cityCount + (p.unit === '区县' ? '（区县／残差）' : '') + '</td>' +
+        '<td><span class="caret">' + (open ? '▾' : '▸') + '</span> ' + esc(place(p.name)) + '</td>' +
+        '<td>' + p.cityCount + (p.unit === '区县' ? esc(t('report.districtResidual','（区县／残差）')) : '') + '</td>' +
         '<td class="num-reg">' + fmt(p.regular) + '</td>' +
         '<td class="num-hid' + (p.hidden ? '' : ' zero') + '">' + fmt(p.hidden) + '</td>' +
         '<td>' + fmt(p.total) + '</td>' +
@@ -253,7 +269,10 @@
         p.cityList.forEach(function(c){
           if (state.onlyHidden && !c.hidden) return;
           if (state.q && !match(p.name) && !match(c.name)) return;
-          html += '<tr class="city"><td>' + esc(c.name) + '</td><td></td>' +
+          var cityName = c.residual ? t('report.unassigned','未归属区县／边界外') : c.name;
+          var notReady = /（区级统计未就绪）$/.test(cityName);
+          if (notReady) cityName = place(cityName.replace(/（区级统计未就绪）$/, '')) + t('report.notReadySuffix','（区级统计未就绪）');
+          html += '<tr class="city"><td>' + esc(cityName) + '</td><td></td>' +
             '<td class="num-reg">' + fmt(c.regular) + '</td>' +
             '<td class="num-hid' + (c.hidden ? '' : ' zero') + '">' + fmt(c.hidden) + '</td>' +
             '<td>' + fmt(c.total) + '</td>' +
@@ -262,9 +281,11 @@
       }
     });
 
-    rowsEl.innerHTML = html || '<tr><td colspan="6" class="muted">没有匹配的省市</td></tr>';
+    rowsEl.innerHTML = html || '<tr><td colspan="6" class="muted">' + esc(t('report.noMatch','没有匹配的省市')) + '</td></tr>';
     document.getElementById('version').textContent =
-      '共 ' + fmt(totals.total) + ' 点 · ' + totals.provinces + ' 个省级 · ' + totals.cities + ' 个下级统计单元 · 隐藏占比 ' + (totals.share * 100).toFixed(1) + '%';
+      t('report.versionLine','共 '+fmt(totals.total)+' 点 · '+totals.provinces+' 个省级 · '+totals.cities+' 个下级统计单元 · 隐藏占比 '+(totals.share * 100).toFixed(1)+'%',{
+        total:fmt(totals.total),provinces:totals.provinces,cities:totals.cities,share:(totals.share * 100).toFixed(1)
+      });
   }
 
   rowsEl.addEventListener('click', function(event){
@@ -297,17 +318,20 @@
   // ---------- 更新公告 ----------
   var LOG = window.CHANGELOG || [];
   var body = document.getElementById('changelogBody');
-  document.getElementById('changelogCount').textContent = '共 ' + LOG.length + ' 次更新 · 最新的在最前面';
+  document.getElementById('changelogCount').textContent = t('report.changelogCount','共 '+LOG.length+' 次更新 · 最新的在最前面',{n:LOG.length});
   body.innerHTML = LOG.map(function(entry, index){
-    var tag = String(entry.tag || '');
-    var cls = tag.indexOf('数据') === 0 ? 'data' : (tag === '修复' ? 'fix' : '');
+    var rawTag = String(entry.tag || '');
+    var cls = rawTag.indexOf('数据') === 0 ? 'data' : (rawTag === '修复' ? 'fix' : '');
     var badge = '<span class="badge' + (index === 0 ? ' cur' : '') + '">' + esc(entry.version) + '</span>';
-    var items = (entry.items || []).map(function(line){ return '<li>' + esc(line) + '</li>'; }).join('');
+    var en = changelogEn(entry.version);
+    var title = en && en.title ? en.title : entry.title;
+    var lines = en && en.items ? en.items : (entry.items || []);
+    var items = lines.map(function(line){ return '<li>' + esc(line) + '</li>'; }).join('');
     return '<div class="entry ' + cls + '">' +
       '<div class="entry-head">' + badge +
-      '<span class="tag">' + esc(tag) + '</span>' +
+      '<span class="tag">' + esc(tagEn(rawTag)) + '</span>' +
       '<span class="date">' + esc(entry.date) + '</span></div>' +
-      '<h3>' + esc(entry.title) + '</h3>' +
+      '<h3>' + esc(title) + '</h3>' +
       '<ul>' + items + '</ul></div>';
   }).join('');
 })();
