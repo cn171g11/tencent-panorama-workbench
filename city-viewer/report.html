@@ -246,8 +246,8 @@
     var rows = list.filter(function(p){
       if (state.onlyHidden && !p.hidden) return false;
       if (!state.q) return true;
-      if (match(p.name)) return true;
-      return Object.keys(p.cities).some(function(k){ return match(p.cities[k].name); });
+      if (match(p.name) || match(place(p.name))) return true;
+      return Object.keys(p.cities).some(function(k){ return match(p.cities[k].name) || match(place(p.cities[k].name)); });
     });
 
     rows.sort(function(a, b){
@@ -269,7 +269,7 @@
         p.cityList.forEach(function(c){
           if (state.onlyHidden && !c.hidden) return;
           if (state.q && !match(p.name) && !match(c.name)) return;
-          var cityName = c.residual ? t('report.unassigned','未归属区县／边界外') : c.name;
+          var cityName = c.residual ? t('report.unassigned','未归属区县／边界外') : place(c.name);
           var notReady = /（区级统计未就绪）$/.test(cityName);
           if (notReady) cityName = place(cityName.replace(/（区级统计未就绪）$/, '')) + t('report.notReadySuffix','（区级统计未就绪）');
           html += '<tr class="city"><td>' + esc(cityName) + '</td><td></td>' +
