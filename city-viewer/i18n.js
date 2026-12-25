@@ -277,6 +277,14 @@
 
   /* 更新公告英文翻译：按版本号索引；同一版本出现多条时用数组按顺序取。 */
   var CHANGELOG_EN = {
+    '2.53.1': {
+      title: 'Fix Brotli WASM module loading on static hosts with strict MIME handling',
+      items: [
+        'Some static hosts serve .mjs as binary/octet-stream with nosniff, so browsers reject the module import and Brotli decompression fails.',
+        'The Brotli worker still tries a direct module import first; on failure it fetches the same-origin source and imports it as a blob module, while WASM bytes remain size/SHA-256 verified and passed explicitly.',
+        'No point data or compressed publication assets changed; version bumped to 2.53.1.'
+      ]
+    },
     '2.53.0': {
       title: 'Basemap update: OSM light/dark and Google Maps light/dark; English names for cities and districts',
       items: [

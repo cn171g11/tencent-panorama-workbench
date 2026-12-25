@@ -115,6 +115,28 @@
     return;
   }
 
+  // Some static hosts serve .mjs as a generic binary type (with nosniff), which
+  // makes native module import fail. Fall back to fetching the same-origin source
+  // and importing it through a blob module; the WASM bytes are still verified
+  // separately and passed explicitly to the initializer.
+  async function importModule(root, moduleURL) {
+    try {
+      return await import(moduleURL.href);
+    } catch (error) {
+      var response = await root.fetch(moduleURL.href, {
+        mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-cache'
+      });
+      if (!response || !response.ok || response.type === 'opaque') throw error;
+      var source = await response.text();
+      var blobURL = root.URL.createObjectURL(new root.Blob([source], { type: 'text/javascript' }));
+      try {
+        return await import(blobURL);
+      } finally {
+        root.URL.revokeObjectURL(blobURL);
+      }
+    }
+  }
+
   // One request per dedicated worker: the parent always terminates the worker,
   // releasing the WASM instance/memory rather than retaining a large high-water mark.
   var started = false;
@@ -129,7 +151,7 @@
       if (!/^https?:$/.test(moduleURL.protocol) || moduleURL.origin !== root.location.origin) {
         throw new Error('Brotli WASM 必须通过 HTTP(S) 从查看器同源加载。');
       }
-      var brotli = await import(moduleURL.href);
+      var brotli = await importModule(root, moduleURL);
       var wasmBytes = await loadVerifiedWasm(root, wasmURL);
       await brotli.default(wasmBytes);
       wasmBytes = null;

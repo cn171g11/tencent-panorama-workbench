@@ -1,6 +1,17 @@
 /* 更新公告数据：新版本请往数组最前面加一条，report.html 会自动渲染。 */
 window.CHANGELOG = [
   {
+    version: '2.53.1',
+    date: '2026-12-25',
+    tag: '修复',
+    title: '修复部分静态托管下 Brotli WASM 模块加载失败',
+    items: [
+      '部分静态托管会把 .mjs 作为 binary/octet-stream 返回并附带 nosniff，浏览器因此拒绝模块导入，导致 Brotli 解压失败。',
+      'Brotli Worker 优先直接导入模块；失败时改为读取同源源码并以 Blob 模块导入，WASM 字节仍按固定大小与 SHA-256 校验后显式传入。',
+      '本版不修改点位数据与发布压缩产物；版本号递增为 2.53.1。'
+    ]
+  },
+  {
     version: '2.53.0',
     date: '2026-12-23',
     tag: '功能',
